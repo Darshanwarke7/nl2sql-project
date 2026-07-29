@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NL2SQL — Fine-Tuned Text-to-SQL Engine</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="eyebrow">QLoRA fine-tuned · Qwen2.5-Coder-1.5B-Instruct</div>
+      <h1>NL2SQL<span class="cursor">_</span></h1>
+      <p class="sub">Ask a question in plain English. The fine-tuned model writes the SQL. It runs live against a real database.</p>
+    </header>
+
+    <main>
+      <form id="query-form">
+        <input type="text" id="question" placeholder="e.g. Which category has the highest total revenue?" autocomplete="off" />
+        <button type="submit">Run</button>
+      </form>
+
+      <div class="examples">
+        <span>Try:</span>
+        <button class="example-chip" data-q="Show all customers from Mumbai who signed up after 2023.">customers from Mumbai</button>
+        <button class="example-chip" data-q="What is the total revenue generated from all delivered orders?">total revenue</button>
+        <button class="example-chip" data-q="Which products have never been reviewed?">unreviewed products</button>
+      </div>
+
+      <section id="output" class="output hidden">
+        <div class="panel">
+          <div class="panel-label">Generated SQL</div>
+          <pre id="sql-output"></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-label">Result</div>
+          <div id="result-output"></div>
+        </div>
+      </section>
+
+      <div id="error-banner" class="error hidden"></div>
+    </main>
+
+    <footer>
+      <span>Base: Qwen2.5-Coder-1.5B-Instruct · Fine-tuned with QLoRA on a custom e-commerce NL→SQL dataset</span>
+    </footer>
+  </div>
+
+<script>
+const form = document.getElementById('query-form');
+const questionInput = document.getElementById('question');
+const output = document.getElementById('output');
+const sqlOutput = document.getElementById('sql-output');
+const resultOutput = document.getElementById('result-output');
+const errorBanner = document.getElementById('error-banner');
+
+document.querySelectorAll('.example-chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    questionInput.value = btn.dataset.q;
+    form.dispatchEvent(new Event('submit'));
+  });
+});
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const question = questionInput.value.trim();
+  if (!question) return;
+
+  errorBanner.classList.add('hidden');
+  output.classList.add('hidden');
+  sqlOutput.textContent = '';
+  resultOutput.innerHTML = '';
+
+  const submitBtn = form.querySelector('button');
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Running...';
+
+  try {
+    const res = await fetch('/api/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question })
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      errorBanner.textContent = data.error;
+      errorBanner.classList.remove('hidden');
+      return;
+    }
+
+    sqlOutput.textContent = data.sql;
+    output.classList.remove('hidden');
+
+    if (data.execution_error) {
+      resultOutput.innerHTML = `<div class="exec-error">Execution error: ${data.execution_error}</div>`;
+    } else if (data.result && data.result.rows.length) {
+      const cols = data.result.columns;
+      let html = '<table><thead><tr>' + cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+      data.result.rows.slice(0, 50).forEach(row => {
+        html += '<tr>' + cols.map(c => `<td>${row[c] ?? ''}</td>`).join('') + '</tr>';
+      });
+      html += '</tbody></table>';
+      if (data.result.rows.length > 50) {
+        html += `<div class="row-note">Showing first 50 of ${data.result.rows.length} rows</div>`;
+      }
+      resultOutput.innerHTML = html;
+    } else {
+      resultOutput.innerHTML = '<div class="row-note">No rows returned.</div>';
+    }
+  } catch (err) {
+    errorBanner.textContent = 'Request failed: ' + err.message;
+    errorBanner.classList.remove('hidden');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Run';
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+app/demo.db
+data/generated_dataset.json
+evaluation/eval_results_*.json
+.ipynb_checkpoints/
+*.egg-info/
+venv/
+
+local_model/
